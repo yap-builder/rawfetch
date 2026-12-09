@@ -236,6 +236,10 @@ one place rawfetch alters what it received, and it is stated here rather than hi
 - More cases, written for an AI agent but readable by people: the table at the end of
   [`INSTALL.md`](INSTALL.md).
 
+## Related
+
+[x-fetch](https://github.com/yap-builder/x-fetch) does the same for X posts and threads, through the official X API (needs your own paid X API key).
+
 ## License
 
 MIT

@@ -9,6 +9,9 @@ The body is read with a hard byte cap. Without one, a large page is a memory bom
 extraction allocates many times the input size, so an unbounded read turns a fat URL into
 gigabytes of RSS and minutes of CPU. A cap fails fast and honestly instead.
 """
+import codecs
+import re
+
 import requests
 import trafilatura
 
@@ -56,6 +59,11 @@ def _read_capped(resp):
     has been consumed by iter_content, so using it as a fallback turns a missing
     Content-Type into an unexpected error. Undeclared bytes go to trafilatura instead,
     which reads the document's own meta charset and defaults to UTF-8.
+
+    The charset is read from the Content-Type header itself, not from resp.encoding:
+    for a bare "text/html" requests fills resp.encoding with ISO-8859-1 (the old HTTP
+    default), and decoding UTF-8 pages with it turned every non-ASCII character into
+    mojibake.
     """
     declared = resp.headers.get("Content-Length") if resp.headers else None
     if declared and declared.isdigit() and int(declared) > MAX_BYTES:
@@ -74,12 +82,35 @@ def _read_capped(resp):
         # Connection dying mid-body is still a transport failure.
         raise network_error(e)
     raw = b"".join(chunks)
-    if resp.encoding:
+    charset = declared_charset(resp.headers)
+    if charset:
         # Header charset wins: it is what the server says the bytes are. Bytes that do
         # not fit it become U+FFFD rather than killing the run; documented in the README
         # so "verbatim" does not quietly mean "verbatim except where it wasn't".
-        return raw.decode(resp.encoding, errors="replace")
+        return raw.decode(charset, errors="replace")
     return raw
+
+
+CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?([A-Za-z0-9._:-]+)", re.I)
+
+
+def declared_charset(headers):
+    """Charset named in the Content-Type header, or None when the server named none
+    (or named one Python does not know)."""
+    if not headers:
+        return None
+    ctype = ""
+    for key, value in headers.items():
+        if key.lower() == "content-type":
+            ctype = value or ""
+            break
+    m = CHARSET_RE.search(ctype)
+    if not m:
+        return None
+    try:
+        return codecs.lookup(m.group(1)).name
+    except LookupError:
+        return None
 
 
 def _too_large(size):
