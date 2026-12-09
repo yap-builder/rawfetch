@@ -13,5 +13,5 @@ import warnings
 warnings.filterwarnings(
     "ignore", message="urllib3 v2 only supports OpenSSL", module="urllib3")
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 __all__ = ["__version__"]

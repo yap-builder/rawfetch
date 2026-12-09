@@ -133,9 +133,35 @@ def test_non_utf8_body_decodes(monkeypatch):
            "so trafilatura keeps it as a real paragraph of content.</p></article></body></html>"
     monkeypatch.setattr(
         website_fetch.requests, "get",
-        lambda *a, **k: FakeResp(200, html.encode("latin-1"), encoding="latin-1"))
+        lambda *a, **k: FakeResp(200, html.encode("latin-1"), encoding="latin-1",
+                                 headers={"Content-Type": "text/html; charset=ISO-8859-1"}))
     out = website_fetch.fetch("https://example.com/latin")
     assert "Ünïcödé" in out["text"]
+
+
+def test_utf8_page_without_charset_header_is_not_mojibake(monkeypatch):
+    """What requests really does: a bare "text/html" header makes resp.encoding
+    ISO-8859-1. The UTF-8 bytes must still come out as UTF-8 text."""
+    html = ("<html><head><meta charset=\"utf-8\"></head><body><article><p>"
+            + "Ünïcödé café ¶ naïve text, long enough to be extracted as content. " * 6
+            + "</p></article></body></html>")
+    monkeypatch.setattr(
+        website_fetch.requests, "get",
+        lambda *a, **k: FakeResp(200, html.encode("utf-8"), encoding="ISO-8859-1",
+                                 headers={"Content-Type": "text/html"}))
+    out = website_fetch.fetch("https://example.com/utf8")
+    assert "Ünïcödé café ¶ naïve" in out["text"]
+    assert "Ã" not in out["text"] and "Â" not in out["text"]
+
+
+def test_declared_charset_reads_the_header():
+    assert website_fetch.declared_charset({"Content-Type": "text/html"}) is None
+    assert website_fetch.declared_charset({"content-type": "text/html; charset=UTF-8"}) == "utf-8"
+    assert website_fetch.declared_charset({"Content-Type": 'text/html; charset="latin-1"'}) \
+        == "iso8859-1"
+    assert website_fetch.declared_charset({"Content-Type": "text/html; charset=nope"}) is None
+    assert website_fetch.declared_charset({}) is None
+    assert website_fetch.declared_charset(None) is None
 
 
 def test_missing_content_type_does_not_crash(monkeypatch):
