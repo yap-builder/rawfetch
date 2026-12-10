@@ -531,3 +531,31 @@ def test_batch_skips_same_video_in_another_url_form(monkeypatch, capsys, sleeps)
                      "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30", "--pause", "0"]) == 0
     assert calls == ["dQw4w9WgXcQ"]
     assert "duplicate" in capsys.readouterr().err
+
+
+def test_batch_already_saved_items_cost_no_pause(monkeypatch, tmp_path, capsys, sleeps):
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B, C)}, calls))
+    assert cli.main([A, B, "--save", str(tmp_path), "--pause", "5"]) == 0
+    sleeps.clear()
+    calls.clear()
+    assert cli.main([A, B, C, "--save", str(tmp_path), "--pause", "5"]) == 2
+    assert calls == [C]
+    assert sleeps == []
+    err = capsys.readouterr().err
+    assert "already saved" in err and A in err and B in err
+
+
+def test_cli_save_same_video_other_url_refused_before_fetch(monkeypatch, tmp_path, capsys):
+    calls = []
+
+    def fetch(vid, url, languages=None, want_author=False):
+        calls.append(url)
+        return {"title": "V", "text": "words", "author": None}
+    monkeypatch.setattr(cli.youtube_fetch, "fetch", fetch)
+    assert cli.main(["https://youtu.be/dQw4w9WgXcQ", "--save", str(tmp_path)]) == 0
+    assert cli.main(["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30",
+                     "--save", str(tmp_path)]) == 2
+    assert len(calls) == 1
+    assert len(list(tmp_path.iterdir())) == 1
+    assert "already saved" in capsys.readouterr().err

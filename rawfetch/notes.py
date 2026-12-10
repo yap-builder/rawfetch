@@ -18,18 +18,19 @@ TYPES = {"youtube": "youtube-transcript", "reddit": "reddit", "website": "articl
 SLUG_MAX = 60
 
 
-def save(folder, source_type, url, result, today=None, fallback=None):
+def save(folder, source_type, url, result, today=None, fallback=None, same=None):
     """Write one note into folder; return its path. RawfetchError (exit 2) on refusal.
 
     fallback names the file when there is no title (the caller passes the video id for
-    YouTube); by default it is the last segment of the URL's path.
+    YouTube); by default it is the last segment of the URL's path. same(saved_url, url)
+    decides whether an existing note is this item (default: the same URL string).
     """
     check_folder(folder)
     today = today or datetime.date.today().isoformat()
     if not fallback:
         fallback = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1] or "untitled"
     name = filename(result.get("title"), fallback, today)
-    refuse_if_saved(folder, url)
+    refuse_if_saved(folder, url, same)
     body = render(source_type, url, result.get("title"), result["text"], today,
                   result.get("author"))
     # Two different items can share a name (long titles cut to the same 60-char slug,
@@ -43,13 +44,13 @@ def save(folder, source_type, url, result, today=None, fallback=None):
                 f.write(body)
             return path
         except FileExistsError:
-            if _source_of(path) == url:
+            if _is_same(_source_of(path), url, same):
                 raise RawfetchError(
                     "file exists, not overwritten: {}".format(path), EXIT_USAGE)
     raise RawfetchError("too many notes with this name in {}".format(folder), EXIT_USAGE)
 
 
-def find_saved(folder, url):
+def find_saved(folder, url, same=None):
     """Path of a note in folder whose source: is url (any name, any day), else None.
 
     Reads only the frontmatter of the folder's own .md files, not subfolders, so the
@@ -58,13 +59,19 @@ def find_saved(folder, url):
     for entry in sorted(os.listdir(folder)):
         if entry.endswith(".md"):
             path = os.path.join(folder, entry)
-            if _source_of(path) == url:
+            if _is_same(_source_of(path), url, same):
                 return path
     return None
 
 
-def refuse_if_saved(folder, url):
-    path = find_saved(folder, url)
+def _is_same(saved_url, url, same):
+    if saved_url is None:
+        return False
+    return same(saved_url, url) if same else saved_url == url
+
+
+def refuse_if_saved(folder, url, same=None):
+    path = find_saved(folder, url, same)
     if path:
         raise RawfetchError("already saved, not overwritten: {}".format(path), EXIT_USAGE)
 

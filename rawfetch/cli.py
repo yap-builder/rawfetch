@@ -143,7 +143,7 @@ def main(argv=None):
 def _fetch_one(url, source_type, ref, args, limit):
     """One adapter call -> {"title", "text"}. Raises like the adapters do."""
     if args.save is not None:  # a link already saved costs no request
-        notes.refuse_if_saved(args.save, url)
+        notes.refuse_if_saved(args.save, url, same=_same_item)
     if source_type == "youtube_channel":
         return youtube_channel.fetch(ref, limit=limit)
     if source_type == "youtube":
@@ -185,6 +185,17 @@ def _run_batch(items, args, limit, pause):
     named. Other failures are per-item; the exit code is the first failure's.
     """
     first_failure = 0
+    if args.save is not None:  # already saved: no request, so no pause for it either
+        todo = []
+        for item in items:
+            path = notes.find_saved(args.save, item[0], same=_same_item)
+            if path:
+                print("rawfetch: {}: already saved, not overwritten: {}".format(item[0], path),
+                      file=sys.stderr)
+                first_failure = first_failure or EXIT_USAGE
+            else:
+                todo.append(item)
+        items = todo
     i = 0
     try:
         for i, (url, source_type, ref) in enumerate(items):
@@ -199,6 +210,17 @@ def _run_batch(items, args, limit, pause):
         _not_fetched(items[i:], "interrupted")
         return 130
     return first_failure
+
+
+def _same_item(saved_url, url):
+    """Two links are one item: the same string, or the same YouTube video under any URL."""
+    if saved_url == url:
+        return True
+    try:
+        a, b = route(saved_url), route(url)
+    except RawfetchError:
+        return False
+    return a[0] == b[0] == "youtube" and a[1] == b[1]
 
 
 def _pause(pause):
@@ -234,7 +256,9 @@ def _not_fetched(rest, why):
 def _emit(source_type, url, ref, result, args, header):
     if args.save is not None:
         fallback = ref if source_type == "youtube" else None  # the video id
-        print("saved: " + notes.save(args.save, source_type, url, result, fallback=fallback))
+        path = notes.save(args.save, source_type, url, result, fallback=fallback,
+                          same=_same_item)
+        print("saved: " + path)
     elif args.as_json:
         print(json.dumps({"source_type": source_type, "url": url,
                           "title": result["title"], "text": result["text"]},
