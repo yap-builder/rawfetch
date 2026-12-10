@@ -9,7 +9,8 @@ import json
 import re
 import sys
 
-from rawfetch import __version__, reddit_fetch, website_fetch, youtube_fetch
+from rawfetch import (__version__, reddit_fetch, website_fetch, youtube_channel,
+                      youtube_fetch)
 from rawfetch.errors import RawfetchError, EXIT_UNEXPECTED, EXIT_USAGE
 
 
@@ -80,14 +81,20 @@ def main(argv=None):
     parser.add_argument("url")
     parser.add_argument("--lang", metavar="ru,en",
                         help="caption language priority for YouTube (ordered)")
+    parser.add_argument("--limit", metavar="N", default="10",
+                        help="channel URLs: how many of the latest long-form videos to "
+                             "list, 1..15 (default 10)")
     parser.add_argument("--json", action="store_true", dest="as_json",
                         help="print {source_type, url, title, text} as JSON")
     parser.add_argument("--version", action="version",
                         version="rawfetch {}".format(__version__))
     args = parser.parse_args(argv)
     try:
+        limit = _parse_limit(args.limit)
         source_type, video_id = route(args.url)
-        if source_type == "youtube":
+        if source_type == "youtube_channel":
+            result = youtube_channel.fetch(video_id, limit=limit)
+        elif source_type == "youtube":
             languages = ([s.strip() for s in args.lang.split(",") if s.strip()]
                          if args.lang else None)
             result = youtube_fetch.fetch(video_id, args.url, languages=languages)
@@ -108,6 +115,19 @@ def main(argv=None):
     else:
         print(result["text"])
     return 0
+
+
+def _parse_limit(text):
+    """--limit as an int in 1..15 (the channel feed holds at most 15), else exit 2."""
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if not 1 <= n <= youtube_channel.MAX_FEED:
+        raise RawfetchError(
+            "--limit must be a whole number in 1..15 (a channel feed holds at most 15 "
+            "videos), got {!r}".format(text), EXIT_USAGE)
+    return n
 
 
 if __name__ == "__main__":

@@ -207,3 +207,62 @@ def test_network_error_is_short_and_plain(raw, short, monkeypatch):
     msg = str(network_error(Exception(raw)))
     assert msg.startswith("network error: could not reach the source: " + short)
     assert "Max retries" not in msg
+
+
+# --- channel URLs (0.4.0) ------------------------------------------------------------
+
+CHANNEL = "https://www.youtube.com/@SomeChannel"
+
+
+def _fake_channel(seen=None):
+    def fetch(ref, limit=10):
+        if seen is not None:
+            seen["ref"], seen["limit"] = ref, limit
+        return {"title": "Some Channel", "text": "Some Channel: list"}
+    return fetch
+
+
+def test_main_channel_prints_listing(monkeypatch, capsys):
+    monkeypatch.setattr(cli.youtube_channel, "fetch", _fake_channel())
+    rc = cli.main([CHANNEL])
+    assert rc == 0
+    assert capsys.readouterr().out == "Some Channel: list\n"
+
+
+def test_main_channel_json_shape(monkeypatch, capsys):
+    monkeypatch.setattr(cli.youtube_channel, "fetch", _fake_channel())
+    rc = cli.main([CHANNEL, "--json"])
+    assert rc == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "source_type": "youtube_channel", "url": CHANNEL,
+        "title": "Some Channel", "text": "Some Channel: list"}
+
+
+def test_main_limit_passed_through(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli.youtube_channel, "fetch", _fake_channel(seen))
+    assert cli.main([CHANNEL, "--limit", "3"]) == 0
+    assert seen == {"ref": ("page", CHANNEL), "limit": 3}
+
+
+def test_main_limit_default_10(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli.youtube_channel, "fetch", _fake_channel(seen))
+    cli.main([CHANNEL])
+    assert seen["limit"] == 10
+
+
+@pytest.mark.parametrize("bad", ["0", "16", "-1", "x"])
+def test_main_limit_out_of_range_exit2(bad, monkeypatch, capsys):
+    monkeypatch.setattr(cli.youtube_channel, "fetch",
+                        lambda *a, **k: pytest.fail("network before validation"))
+    rc = cli.main([CHANNEL, "--limit", bad])
+    assert rc == 2
+    assert "1..15" in capsys.readouterr().err
+
+
+def test_main_limit_on_video_url_is_ignored(monkeypatch, capsys):
+    monkeypatch.setattr(cli.youtube_fetch, "fetch",
+                        lambda vid, url, languages=None: {"title": "T", "text": "txt"})
+    assert cli.main(["https://youtu.be/dQw4w9WgXcQ", "--limit", "3"]) == 0
+    assert capsys.readouterr().out == "txt\n"
