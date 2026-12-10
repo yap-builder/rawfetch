@@ -34,11 +34,30 @@ def route(url):
         return "reddit", None
     if host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com"):
         vid = _video_id(url, host)
-        if not vid:
-            raise RawfetchError(
-                "youtube URL, but no 11-char video id found in it", EXIT_USAGE)
-        return "youtube", vid
+        if vid:
+            return "youtube", vid
+        ref = _channel_ref(url)
+        if ref:
+            return "youtube_channel", ref
+        raise RawfetchError(
+            "youtube URL, but no 11-char video id found in it", EXIT_USAGE)
     return "website", None
+
+
+def _channel_ref(url):
+    """Channel URL -> ("id", "UC…") when the id is in the URL, ("page", url) when it must
+    be read from the channel page (@handle, /c/, /user/). None for anything else.
+
+    A video id always wins (checked first by route), so a watch URL carrying a channel
+    hint stays a video.
+    """
+    m = re.search(r"^https?://[^/]+/channel/(UC[A-Za-z0-9_-]{22})(?:[/?#]|$)", url,
+                  re.IGNORECASE)
+    if m:
+        return "id", m.group(1)
+    if re.match(r"^https?://[^/]+/(?:@[^/?#]+|c/[^/?#]+|user/[^/?#]+)", url, re.IGNORECASE):
+        return "page", url
+    return None
 
 
 def _video_id(url, host):
