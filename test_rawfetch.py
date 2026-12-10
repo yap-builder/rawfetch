@@ -24,6 +24,39 @@ def test_route_youtube(url, vid):
     assert cli.route(url) == ("youtube", vid)
 
 
+@pytest.mark.parametrize("url,ref", [
+    ("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv",
+     ("id", "UCabcdefghijklmnopqrstuv")),
+    ("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/featured",
+     ("id", "UCabcdefghijklmnopqrstuv")),
+    ("https://www.youtube.com/@SomeChannel",
+     ("page", "https://www.youtube.com/@SomeChannel")),
+    ("https://www.youtube.com/@SomeChannel/videos",
+     ("page", "https://www.youtube.com/@SomeChannel/videos")),
+    ("https://youtube.com/@Some.Channel-1/streams?si=x",
+     ("page", "https://youtube.com/@Some.Channel-1/streams?si=x")),
+    ("https://www.youtube.com/@%D0%9A%D0%B0%D0%BD%D0%B0%D0%BB",
+     ("page", "https://www.youtube.com/@%D0%9A%D0%B0%D0%BD%D0%B0%D0%BB")),
+    ("https://www.youtube.com/c/SomeName",
+     ("page", "https://www.youtube.com/c/SomeName")),
+    ("https://www.youtube.com/user/SomeName",
+     ("page", "https://www.youtube.com/user/SomeName")),
+])
+def test_route_youtube_channel(url, ref):
+    assert cli.route(url) == ("youtube_channel", ref)
+
+
+def test_route_video_wins_over_channel_path():
+    assert cli.route("https://www.youtube.com/watch?v=dQw4w9WgXcQ&ab_channel=X") == \
+        ("youtube", "dQw4w9WgXcQ")
+
+
+def test_route_youtube_playlist_still_rejected_exit2():
+    with pytest.raises(RawfetchError) as e:
+        cli.route("https://www.youtube.com/playlist?list=PLxyz")
+    assert e.value.exit_code == 2
+
+
 @pytest.mark.parametrize("url", [
     "https://example.com/article",
     "http://blog.example.org/post?v=dQw4w9WgXcQ",   # v= param on non-youtube host
