@@ -88,10 +88,19 @@ def _any_available(api, video_id):
 
 def _title(url):
     """Video title via oEmbed (no API key). Any failure -> None, never fatal."""
+    return _oembed(url, "title")
+
+
+def author(url):
+    """Channel name via oEmbed, for saved notes only. Any failure -> None, never fatal."""
+    return _oembed(url, "author_name")
+
+
+def _oembed(url, field):
     try:
         resp = requests.get(OEMBED, params={"url": url, "format": "json"}, timeout=10)
         if resp.status_code != 200:
             return None
-        return resp.json().get("title")
+        return resp.json().get(field)
     except Exception:
         return None
