@@ -13,6 +13,7 @@ environment you installed into, which is usually a venv and almost never /usr/bi
 """
 import subprocess
 import sys
+import tempfile
 
 YT = sys.argv[1] if len(sys.argv) > 1 else "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 ART = sys.argv[2] if len(sys.argv) > 2 else "https://peps.python.org/pep-0020/"
@@ -24,6 +25,8 @@ CASES = [
     [PY, "-m", "rawfetch", YT, "--json"],
     [PY, "-m", "rawfetch", ART],
     [PY, "-m", "rawfetch", GONE],  # expect nonzero
+    [PY, "-m", "rawfetch", "https://www.youtube.com/@jawed", "--limit", "1"],
+    [PY, "-m", "rawfetch", YT, "--save", tempfile.mkdtemp(prefix="rawfetch-check-")],
 ]
 
 try:
