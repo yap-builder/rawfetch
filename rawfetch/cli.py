@@ -110,7 +110,7 @@ def main(argv=None):
             raise RawfetchError(
                 "a channel URL must be the only URL: list the channel first, then "
                 "pass the video URLs you picked", EXIT_USAGE)
-        if args.save:
+        if args.save is not None:
             if any(t == "youtube_channel" for _, t, _ in items):
                 raise RawfetchError(
                     "--save does not apply to a channel list; save the videos you pick "
@@ -169,6 +169,9 @@ def _run_batch(items, args, limit, pause):
         try:
             result = _fetch_one(url, source_type, ref, args, limit)
             _emit(source_type, url, result, args, header=True)
+            # Piped stdout is block-buffered: without this, an agent that kills a long
+            # run during a pause gets nothing of what was already fetched.
+            sys.stdout.flush()
         except RawfetchError as e:
             print("rawfetch: {}: {}".format(url, e), file=sys.stderr)
             if e.exit_code == EXIT_BLOCKED:
@@ -186,7 +189,7 @@ def _run_batch(items, args, limit, pause):
 
 
 def _emit(source_type, url, result, args, header):
-    if args.save:
+    if args.save is not None:
         if source_type == "youtube":
             result = dict(result, author=youtube_fetch.author(url))
         print("saved: " + notes.save(args.save, source_type, url, result))

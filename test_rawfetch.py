@@ -420,3 +420,29 @@ def test_cli_save_existing_file_is_item_failure_exit2(monkeypatch, tmp_path, cap
     assert cli.main([A, "--save", str(tmp_path)]) == 0
     assert cli.main([A, "--save", str(tmp_path)]) == 2
     assert "not overwritten" in capsys.readouterr().err
+
+
+def test_batch_flushes_each_item_before_the_pause(monkeypatch):
+    import io
+
+    class Out(io.StringIO):
+        flushes = 0
+
+        def flush(self):
+            Out.flushes += 1
+            super().flush()
+    out = Out()
+    monkeypatch.setattr(cli.sys, "stdout", out)
+    seen = []
+    monkeypatch.setattr(cli.time, "sleep", lambda s: seen.append((Out.flushes, out.getvalue())))
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, []))
+    assert cli.main([A, B, "--pause", "1"]) == 0
+    flushes_at_pause, written_at_pause = seen[0]
+    assert "text a" in written_at_pause
+    assert flushes_at_pause >= 1
+
+
+def test_cli_save_empty_string_exit2(monkeypatch, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
+    assert cli.main([A, "--save", ""]) == 2
+    assert "does not exist" in capsys.readouterr().err

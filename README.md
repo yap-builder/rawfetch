@@ -174,8 +174,12 @@ If a link gets blocked (exit code 4), the run stops and names every link it did 
 fetch: each further request from the same address would only deepen the block. Other
 failures are reported and the run goes on; the exit code is the first failure's. Plain
 output starts each item with a `===== <title> =====` line; `--json` prints one object per
-line. All links are checked before anything is fetched, and a channel link must be on its
-own.
+line, each item written out as soon as it is fetched. All links are checked before
+anything is fetched, and a channel link must be on its own.
+
+With the default pause, N links take up to about 2×N minutes. If an AI agent runs it
+with a short command timeout, give it a longer timeout, use `--save`, or pass a shorter
+`--pause`.
 
 ## Save as notes
 

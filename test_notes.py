@@ -71,3 +71,30 @@ def test_save_uses_author_from_result(tmp_path):
                       {"title": "T", "text": "x", "author": "Some Channel"}, TODAY)
     with open(path, encoding="utf-8") as f:
         assert 'author: "Some Channel"' in f.read()
+
+
+LONG = "Complete Python Course for Beginners From Zero to Hero in One Video Part "
+
+
+def test_save_distinct_items_same_slug_both_kept(tmp_path):
+    a = notes.save(str(tmp_path), "youtube", "https://youtu.be/aaaaaaaaaa1",
+                   {"title": LONG + "1", "text": "one"}, TODAY)
+    b = notes.save(str(tmp_path), "youtube", "https://youtu.be/aaaaaaaaaa2",
+                   {"title": LONG + "2", "text": "two"}, TODAY)
+    assert a != b
+    with open(a, encoding="utf-8") as f:
+        assert f.read().endswith("one\n")
+    with open(b, encoding="utf-8") as f:
+        assert f.read().endswith("two\n")
+
+
+def test_save_same_url_refused_even_after_suffix(tmp_path):
+    notes.save(str(tmp_path), "youtube", "https://youtu.be/aaaaaaaaaa1",
+               {"title": LONG + "1", "text": "one"}, TODAY)
+    notes.save(str(tmp_path), "youtube", "https://youtu.be/aaaaaaaaaa2",
+               {"title": LONG + "2", "text": "two"}, TODAY)
+    with pytest.raises(RawfetchError) as e:
+        notes.save(str(tmp_path), "youtube", "https://youtu.be/aaaaaaaaaa2",
+                   {"title": LONG + "2", "text": "again"}, TODAY)
+    assert "not overwritten" in str(e.value)
+    assert len(list(tmp_path.iterdir())) == 2
