@@ -171,13 +171,13 @@ stderr: `--pause 30-110` is the default, `--pause 15` waits a fixed 15, `--pause
 all. A random wait looks less like a script than a fixed beat; how much that matters to
 YouTube nobody outside YouTube knows, so the real protection is still low volume.
 
-If a link gets blocked (exit code 4), the run stops and names every link it did not
-fetch: each further request from the same address would only deepen the block. Ctrl-C
-does the same (exit code 130). A link given twice (for YouTube, the same video under any
-link) is fetched once. Other failures are reported and the run goes on; the exit code is the first failure's. Plain
-output starts each item with a `===== <title> =====` line; `--json` prints one object per
-line, each item written out as soon as it is fetched. All links are checked before
-anything is fetched, and a channel link must be on its own.
+If a link gets blocked (exit code 4), the run stops and names every link it did not fetch:
+each further request from the same address would only deepen the block. Ctrl-C does the
+same (exit code 130). A link given twice (for YouTube, the same video under any link) is
+fetched once. Other failures are reported and the run goes on; the exit code is the first
+failure's. Plain output starts each item with a `===== <title> =====` line; `--json`
+prints one object per line, each item written out as soon as it is fetched. All links are
+checked before anything is fetched, and a channel link must be on its own.
 
 With the default pause, N links take up to about 2×N minutes. If an AI agent runs it
 with a short command timeout, give it a longer timeout, use `--save`, or pass a shorter
@@ -206,15 +206,15 @@ fetched: 2026-12-09
 <the captions, verbatim>
 ```
 
-Works for every source (`type` is `youtube-transcript`, `reddit` or `article`; `author`
-is filled for YouTube only). Obsidian shows the frontmatter as note properties. The folder
+Works for every source (`type` is `youtube-transcript`, `reddit` or `article`; `author` is
+filled for YouTube only). Obsidian shows the frontmatter as note properties. The folder
 must already exist, and nothing is ever overwritten: saving the same link again, on any
 day, fails with exit code 2 and names the note it already has. That check costs no request
 and no pause, and a YouTube video counts as the same under any link (`youtu.be/…`,
-`watch?v=…`), so re-running a list you half saved fetches only what is missing. Two different items that
-end up with the same name (same title, or long titles that start alike) are both kept,
-the second as `<name>-2.md`. A channel list itself is not saved; save
-the videos you pick from it.
+`watch?v=…`), so re-running a list you half saved fetches only what is missing. Two
+different items that end up with the same name (same title, or long titles that start
+alike) are both kept, the second as `<name>-2.md`. A channel list itself is not saved;
+save the videos you pick from it.
 
 ## Reddit
 
