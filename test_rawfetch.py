@@ -559,3 +559,11 @@ def test_cli_save_same_video_other_url_refused_before_fetch(monkeypatch, tmp_pat
     assert len(calls) == 1
     assert len(list(tmp_path.iterdir())) == 1
     assert "already saved" in capsys.readouterr().err
+
+
+def test_cli_save_quoted_tilde_path_expands(monkeypatch, tmp_path):
+    (tmp_path / "Vault").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({A: _ok(A)}, []))
+    assert cli.main([A, "--save", "~/Vault"]) == 0
+    assert len(list((tmp_path / "Vault").iterdir())) == 1

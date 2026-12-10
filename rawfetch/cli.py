@@ -6,6 +6,7 @@ tell at a glance which source a URL will hit. No network happens in this module.
 """
 import argparse
 import json
+import os
 import random
 import re
 import sys
@@ -107,6 +108,8 @@ def main(argv=None):
     # Intermixed: options may sit between URLs (`rawfetch A --json B`), as people and
     # agents tend to write them.
     args = parser.parse_intermixed_args(argv)
+    if args.save:  # a quoted "~/Vault" reaches us unexpanded; agents often quote paths
+        args.save = os.path.expanduser(args.save)
     try:
         limit = _parse_limit(args.limit)
         pause = _parse_pause(args.pause)
