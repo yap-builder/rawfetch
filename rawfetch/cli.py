@@ -112,12 +112,16 @@ def main(argv=None):
         pause = _parse_pause(args.pause)
         # Route everything before any network: a typo in the third URL should not
         # surface only after the first two were fetched and paused over.
-        items = []
+        items, seen = [], set()
         for url in args.url:
-            if any(url == seen for seen, _, _ in items):
+            source_type, ref = route(url)
+            # A YouTube video is the same item under any URL form (youtu.be/X, watch?v=X&t=30).
+            key = ref if source_type == "youtube" else url
+            if key in seen:
                 print("rawfetch: skipping duplicate link: {}".format(url), file=sys.stderr)
                 continue
-            items.append((url,) + route(url))
+            seen.add(key)
+            items.append((url, source_type, ref))
         if len(items) > 1 and any(t == "youtube_channel" for _, t, _ in items):
             raise RawfetchError(
                 "a channel URL must be the only URL: list the channel first, then "

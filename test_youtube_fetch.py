@@ -197,7 +197,6 @@ def test_title_network_error_is_none(monkeypatch):
     assert REAL_TITLE("u") is None
 
 
-
 def test_fetch_with_author_makes_one_oembed_request(monkeypatch):
     monkeypatch.setattr(youtube_fetch, "YouTubeTranscriptApi",
                         make_api(fetch_result=FakeTranscript(["hi"])))
