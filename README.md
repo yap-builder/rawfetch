@@ -188,6 +188,12 @@ text is extracted verbatim. Static articles and blog posts work. JS-heavy apps a
 paywalled pages may extract to nothing. rawfetch reports that honestly (exit code 6)
 instead of inventing content.
 
+The output is plain text: headings, links and code blocks are flattened. In our tests in
+December 2026, on some blogs the extracted text also picked up a block from the page's
+sidebar (a list of recent posts) at the end, and once dropped a quoted block from the
+article. On essays and documentation pages the text matched another extractor word for
+word. Check the end of the text if it matters.
+
 ## Proxies
 
 rawfetch honours the standard `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment
