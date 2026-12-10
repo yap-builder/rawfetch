@@ -23,8 +23,12 @@ from rawfetch.errors import (
 OEMBED = "https://www.youtube.com/oembed"
 
 
-def fetch(video_id, url, languages=None):
-    """Return {"title": str|None, "text": str}. Raises RawfetchError on known failures."""
+def fetch(video_id, url, languages=None, want_author=False):
+    """Return {"title": str|None, "text": str}, plus "author" when want_author.
+
+    want_author (used only when saving a note) gets title and channel name from one
+    oEmbed request, so saving costs no extra request. Raises RawfetchError on known
+    failures."""
     langs = list(languages) if languages else ["en"]
     api = YouTubeTranscriptApi()
     try:
@@ -68,6 +72,9 @@ def fetch(video_id, url, languages=None):
         # printing nothing with exit 0 would read as "this video has no speech".
         raise RawfetchError(
             "no captions: a transcript exists but contains no text", EXIT_NO_CAPTIONS)
+    if want_author:
+        meta = _oembed_json(url)
+        return {"title": meta.get("title"), "author": meta.get("author_name"), "text": text}
     return {"title": _title(url), "text": text}
 
 
@@ -88,19 +95,16 @@ def _any_available(api, video_id):
 
 def _title(url):
     """Video title via oEmbed (no API key). Any failure -> None, never fatal."""
-    return _oembed(url, "title")
+    return _oembed_json(url).get("title")
 
 
-def author(url):
-    """Channel name via oEmbed, for saved notes only. Any failure -> None, never fatal."""
-    return _oembed(url, "author_name")
-
-
-def _oembed(url, field):
+def _oembed_json(url):
+    """oEmbed answer as a dict (title, author_name, …); any failure -> {}, never fatal."""
     try:
         resp = requests.get(OEMBED, params={"url": url, "format": "json"}, timeout=10)
         if resp.status_code != 200:
-            return None
-        return resp.json().get(field)
+            return {}
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
     except Exception:
-        return None
+        return {}

@@ -10,6 +10,7 @@ it was. The folder must already exist, so a typo in the path cannot create a str
 import datetime
 import json
 import os
+from urllib.parse import urlsplit
 
 from rawfetch.errors import RawfetchError, EXIT_USAGE
 
@@ -17,12 +18,18 @@ TYPES = {"youtube": "youtube-transcript", "reddit": "reddit", "website": "articl
 SLUG_MAX = 60
 
 
-def save(folder, source_type, url, result, today=None):
-    """Write one note into folder; return its path. RawfetchError (exit 2) on refusal."""
+def save(folder, source_type, url, result, today=None, fallback=None):
+    """Write one note into folder; return its path. RawfetchError (exit 2) on refusal.
+
+    fallback names the file when there is no title (the caller passes the video id for
+    YouTube); by default it is the last segment of the URL's path.
+    """
     check_folder(folder)
     today = today or datetime.date.today().isoformat()
-    fallback = url.rstrip("/").rsplit("/", 1)[-1].split("v=")[-1] or "untitled"
+    if not fallback:
+        fallback = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1] or "untitled"
     name = filename(result.get("title"), fallback, today)
+    refuse_if_saved(folder, url)
     body = render(source_type, url, result.get("title"), result["text"], today,
                   result.get("author"))
     # Two different items can share a name (long titles cut to the same 60-char slug,
@@ -40,6 +47,26 @@ def save(folder, source_type, url, result, today=None):
                 raise RawfetchError(
                     "file exists, not overwritten: {}".format(path), EXIT_USAGE)
     raise RawfetchError("too many notes with this name in {}".format(folder), EXIT_USAGE)
+
+
+def find_saved(folder, url):
+    """Path of a note in folder whose source: is url (any name, any day), else None.
+
+    Reads only the frontmatter of the folder's own .md files, not subfolders, so the
+    CLI can skip a link before fetching it again.
+    """
+    for entry in sorted(os.listdir(folder)):
+        if entry.endswith(".md"):
+            path = os.path.join(folder, entry)
+            if _source_of(path) == url:
+                return path
+    return None
+
+
+def refuse_if_saved(folder, url):
+    path = find_saved(folder, url)
+    if path:
+        raise RawfetchError("already saved, not overwritten: {}".format(path), EXIT_USAGE)
 
 
 def _source_of(path):
@@ -63,7 +90,8 @@ def check_folder(folder):
 
 def filename(title, fallback, today):
     """"{today}-{slug}.md"; slug from the title, else from fallback (e.g. the video id)."""
-    slug = _slug(title or "") or _slug(fallback) or "untitled"
+    # The fallback keeps its case: YouTube video ids are case-sensitive.
+    slug = _slug(title or "") or _slug(fallback, lower=False) or "untitled"
     return "{}-{}.md".format(today, slug)
 
 
@@ -80,9 +108,9 @@ def render(source_type, url, title, text, today, author=None):
     return "\n".join(lines + [text]) + "\n"
 
 
-def _slug(text):
+def _slug(text, lower=True):
     out, dash = [], False
-    for ch in text.lower():
+    for ch in (text.lower() if lower else text):
         if ch.isalnum():
             out.append(ch)
             dash = False

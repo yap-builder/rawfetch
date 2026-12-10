@@ -407,12 +407,25 @@ def test_cli_save_missing_folder_checked_before_network(monkeypatch, tmp_path, c
 
 
 def test_cli_save_youtube_puts_author_in_frontmatter(monkeypatch, tmp_path):
-    monkeypatch.setattr(cli.youtube_fetch, "fetch",
-                        lambda vid, url, languages=None: {"title": "V", "text": "words"})
-    monkeypatch.setattr(cli.youtube_fetch, "author", lambda url: "Some Channel")
+    seen = {}
+
+    def fetch(vid, url, languages=None, want_author=False):
+        seen["want_author"] = want_author
+        return {"title": "V", "text": "words", "author": "Some Channel"}
+    monkeypatch.setattr(cli.youtube_fetch, "fetch", fetch)
     assert cli.main(["https://youtu.be/dQw4w9WgXcQ", "--save", str(tmp_path)]) == 0
+    assert seen == {"want_author": True}
     (note,) = list(tmp_path.iterdir())
     assert 'author: "Some Channel"' in note.read_text(encoding="utf-8")
+
+
+def test_cli_save_youtube_without_title_named_by_video_id(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli.youtube_fetch, "fetch",
+                        lambda vid, url, languages=None, want_author=False:
+                        {"title": None, "text": "words", "author": None})
+    assert cli.main(["https://youtu.be/dQw4w9WgXcQ?si=zzz", "--save", str(tmp_path)]) == 0
+    (note,) = list(tmp_path.iterdir())
+    assert note.name.endswith("-dQw4w9WgXcQ.md")
 
 
 def test_cli_save_existing_file_is_item_failure_exit2(monkeypatch, tmp_path, capsys):
@@ -446,3 +459,62 @@ def test_cli_save_empty_string_exit2(monkeypatch, capsys):
     monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
     assert cli.main([A, "--save", ""]) == 2
     assert "does not exist" in capsys.readouterr().err
+
+
+def test_options_between_urls_work(monkeypatch, capsys, sleeps):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, []))
+    assert cli.main([A, "--json", B, "--pause", "0"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2
+
+
+def test_route_malformed_channel_id_says_channel(capsys):
+    with pytest.raises(RawfetchError) as e:
+        cli.route("https://www.youtube.com/channel/UCshort")
+    assert e.value.exit_code == 2
+    assert "channel id" in str(e.value)
+
+
+def test_single_url_broken_pipe_propagates_like_031(monkeypatch):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({A: _ok(A)}, []))
+
+    class Broken:
+        def write(self, s):
+            raise BrokenPipeError()
+
+        def flush(self):
+            pass
+    monkeypatch.setattr(cli.sys, "stdout", Broken())
+    with pytest.raises(BrokenPipeError):
+        cli.main([A])
+
+
+def test_batch_skips_duplicate_url(monkeypatch, capsys, sleeps):
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, calls))
+    assert cli.main([A, A, B, "--pause", "1"]) == 0
+    assert calls == [A, B]
+    assert sleeps == [1.0]
+    assert "duplicate" in capsys.readouterr().err
+
+
+def test_batch_ctrl_c_during_pause_lists_not_fetched(monkeypatch, capsys):
+    def interrupt(s):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cli.time, "sleep", interrupt)
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B, C)}, calls))
+    assert cli.main([A, B, C, "--pause", "1"]) == 130
+    captured = capsys.readouterr()
+    assert calls == [A]
+    assert "text a" in captured.out
+    assert "not fetched (interrupted): " + B in captured.err
+    assert "not fetched (interrupted): " + C in captured.err
+
+
+def test_cli_save_already_saved_link_is_not_fetched_again(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({A: _ok(A)}, calls))
+    assert cli.main([A, "--save", str(tmp_path)]) == 0
+    assert cli.main([A, "--save", str(tmp_path)]) == 2
+    assert calls == [A]
+    assert "already saved" in capsys.readouterr().err

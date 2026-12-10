@@ -197,14 +197,23 @@ def test_title_network_error_is_none(monkeypatch):
     assert REAL_TITLE("u") is None
 
 
-def test_author_from_oembed_and_none_on_failure(monkeypatch):
-    monkeypatch.setattr(youtube_fetch.requests, "get",
-                        lambda *a, **k: FakeResp(200, {"title": "V", "author_name": "Some Channel"}))
-    assert youtube_fetch.author("u") == "Some Channel"
-    monkeypatch.setattr(youtube_fetch.requests, "get", lambda *a, **k: FakeResp(404))
-    assert youtube_fetch.author("u") is None
 
-    def boom(*a, **k):
-        raise OSError("net down")
-    monkeypatch.setattr(youtube_fetch.requests, "get", boom)
-    assert youtube_fetch.author("u") is None
+def test_fetch_with_author_makes_one_oembed_request(monkeypatch):
+    monkeypatch.setattr(youtube_fetch, "YouTubeTranscriptApi",
+                        make_api(fetch_result=FakeTranscript(["hi"])))
+    calls = []
+
+    def get(*a, **k):
+        calls.append(1)
+        return FakeResp(200, {"title": "V", "author_name": "Some Channel"})
+    monkeypatch.setattr(youtube_fetch.requests, "get", get)
+    out = youtube_fetch.fetch("v" * 11, "u", want_author=True)
+    assert (out["title"], out["author"], out["text"], len(calls)) == ("V", "Some Channel", "hi", 1)
+
+
+def test_fetch_with_author_survives_oembed_failure(monkeypatch):
+    monkeypatch.setattr(youtube_fetch, "YouTubeTranscriptApi",
+                        make_api(fetch_result=FakeTranscript(["hi"])))
+    monkeypatch.setattr(youtube_fetch.requests, "get", lambda *a, **k: FakeResp(404))
+    out = youtube_fetch.fetch("v" * 11, "u", want_author=True)
+    assert (out["title"], out["author"], out["text"]) == (None, None, "hi")

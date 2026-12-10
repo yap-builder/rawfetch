@@ -98,3 +98,44 @@ def test_save_same_url_refused_even_after_suffix(tmp_path):
                    {"title": LONG + "2", "text": "again"}, TODAY)
     assert "not overwritten" in str(e.value)
     assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_filename_fallback_keeps_id_case():
+    assert notes.filename(None, "AbCdEfGhIjK", TODAY) == "2026-12-09-AbCdEfGhIjK.md"
+
+
+def test_save_fallback_from_url_ignores_query(tmp_path):
+    path = notes.save(str(tmp_path), "website", "https://example.com/page?nav=1#top",
+                      {"title": None, "text": "x"}, TODAY)
+    assert path.endswith("2026-12-09-page.md")
+
+
+def test_save_explicit_fallback_wins(tmp_path):
+    path = notes.save(str(tmp_path), "youtube", "https://youtu.be/AbCdEfGhIjK?si=zzz",
+                      {"title": None, "text": "x"}, TODAY, fallback="AbCdEfGhIjK")
+    assert path.endswith("2026-12-09-AbCdEfGhIjK.md")
+
+
+def test_save_same_item_other_day_refused(tmp_path):
+    first = notes.save(str(tmp_path), "website", "https://example.com/a",
+                       {"title": "Same", "text": "x"}, "2026-12-01")
+    with pytest.raises(RawfetchError) as e:
+        notes.save(str(tmp_path), "website", "https://example.com/a",
+                   {"title": "Same", "text": "y"}, TODAY)
+    assert "already saved" in str(e.value) and first in str(e.value)
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_save_other_item_same_title_other_day_kept(tmp_path):
+    notes.save(str(tmp_path), "website", "https://example.com/a",
+               {"title": "Same", "text": "x"}, "2026-12-01")
+    path = notes.save(str(tmp_path), "website", "https://example.com/b",
+                      {"title": "Same", "text": "y"}, TODAY)
+    assert path.endswith("2026-12-09-same.md")
+
+
+def test_find_saved_by_source_any_name(tmp_path):
+    path = notes.save(str(tmp_path), "website", "https://example.com/a",
+                      {"title": "Old title", "text": "x"}, "2026-12-01")
+    assert notes.find_saved(str(tmp_path), "https://example.com/a") == path
+    assert notes.find_saved(str(tmp_path), "https://example.com/b") is None
