@@ -22,15 +22,37 @@ def save(folder, source_type, url, result, today=None):
     check_folder(folder)
     today = today or datetime.date.today().isoformat()
     fallback = url.rstrip("/").rsplit("/", 1)[-1].split("v=")[-1] or "untitled"
-    path = os.path.join(folder, filename(result.get("title"), fallback, today))
+    name = filename(result.get("title"), fallback, today)
     body = render(source_type, url, result.get("title"), result["text"], today,
                   result.get("author"))
+    # Two different items can share a name (long titles cut to the same 60-char slug,
+    # or the same title twice). Only the same source is a duplicate; a different one
+    # gets "-2", "-3", … so its text is not thrown away.
+    stem = name[:-len(".md")]
+    for n in range(1, 100):
+        path = os.path.join(folder, name if n == 1 else "{}-{}.md".format(stem, n))
+        try:
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(body)
+            return path
+        except FileExistsError:
+            if _source_of(path) == url:
+                raise RawfetchError(
+                    "file exists, not overwritten: {}".format(path), EXIT_USAGE)
+    raise RawfetchError("too many notes with this name in {}".format(folder), EXIT_USAGE)
+
+
+def _source_of(path):
+    """The source: line of an existing note, or None if it has none or cannot be read."""
     try:
-        with open(path, "x", encoding="utf-8") as f:
-            f.write(body)
-    except FileExistsError:
-        raise RawfetchError("file exists, not overwritten: {}".format(path), EXIT_USAGE)
-    return path
+        with open(path, encoding="utf-8") as f:
+            head = f.read(4096).split("\n---", 1)[0]  # frontmatter only
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in head.splitlines():
+        if line.startswith("source: "):
+            return line[len("source: "):].strip()
+    return None
 
 
 def check_folder(folder):

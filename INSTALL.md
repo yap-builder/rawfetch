@@ -47,6 +47,14 @@ export PATH="/path/to/rawfetch/.venv/bin:$PATH"
 
 Only edit their profile if they ask you to.
 
+## 5. When the person asks for a channel's latest videos
+
+Run `rawfetch <channel-url>` and show them the list. Ask which ones they want; do not
+fetch the whole list unasked. Then pass only the picked links in one call. rawfetch waits
+30 to 110 seconds between links on purpose, so N links take up to about 2×N minutes:
+give the command a long enough timeout, or run it with `--save <folder>` so finished
+items are on disk even if your session ends.
+
 ## When something goes wrong
 
 | what you see | what to do |
