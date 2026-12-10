@@ -26,7 +26,7 @@ no sudo, and is safe to re-run (re-running with `--reddit` later adds Reddit).
 .venv/bin/rawfetch https://peps.python.org/pep-0020/
 ```
 
-Expected: the version line (`rawfetch 0.3.0` or newer), then the text of "The Zen of
+Expected: the version line (`rawfetch 0.4.0` or newer), then the text of "The Zen of
 Python" (it contains "Beautiful is better than ugly").
 
 If Reddit was installed, also run exactly one Reddit fetch: a link to a public post

@@ -1,6 +1,6 @@
 # rawfetch
 
-**Paste a link, get the verbatim text for you or your AI agent: YouTube captions, Reddit threads with comments, articles.**
+**Paste a link, get the verbatim text for you or your AI agent: YouTube captions (and a channel's latest videos), Reddit threads with comments, articles.**
 
 ```
 $ rawfetch https://www.youtube.com/watch?v=jNQXAC9IVRw
@@ -21,8 +21,10 @@ and needs the real text, not a retelling. And scripts or agents that need to kno
 fetch failed. It is just as useful without any AI: save captions and articles as plain
 text into your notes, grep them, or pipe them into your own scripts.
 
-**Sources:** YouTube captions · Reddit posts with their top comments (plus post lists:
-top of a subreddit, search) · article text from plain web pages.
+**Sources:** YouTube captions (plus a channel's latest long-form videos, Shorts left
+out) · Reddit posts with their top comments (plus post lists: top of a subreddit, search)
+· article text from plain web pages. Several links per call, and optionally saved as
+Markdown notes (e.g. into an Obsidian vault).
 
 **Why not just call the libraries it uses** (youtube-transcript-api, trafilatura,
 Playwright)? One command for every source type, one output format
@@ -83,6 +85,10 @@ rawfetch <reddit-post-url>    # post + its top comments
 rawfetch "https://www.reddit.com/r/ClaudeAI/top/?t=week"
                               # numbered list of posts with links
 rawfetch <url> --json         # {"source_type", "url", "title", "text"}
+rawfetch https://www.youtube.com/@SomeChannel
+                              # a channel's latest long-form videos, numbered, with links
+rawfetch <url> <url> <url>    # several links, one after another, with a pause between
+rawfetch <url> --save <dir>   # write a Markdown note into <dir> instead of printing
 rawfetch --version
 ```
 
@@ -102,11 +108,11 @@ $ rawfetch https://www.youtube.com/watch?v=jNQXAC9IVRw --json
 |------|---------|
 | 0 | success |
 | 1 | unexpected error |
-| 2 | bad URL / usage |
+| 2 | bad URL / usage (also: a `--save` folder that does not exist, or a note that already exists and was not overwritten) |
 | 3 | no captions on this video (none at all, or an empty transcript) |
 | 4 | blocked by the source (YouTube IP gate / PO token, Reddit bot protection / rate limit) |
-| 5 | unavailable (video private/deleted/region-locked; Reddit post or community deleted, removed, private, not found) |
-| 6 | page fetch failed (HTTP error, nothing extractable, over the size cap, or a Reddit page that listed no posts) |
+| 5 | unavailable (video private/deleted/region-locked; channel not found or no long-form video list; Reddit post or community deleted, removed, private, not found) |
+| 6 | page fetch failed (HTTP error, nothing extractable, over the size cap, a Reddit page that listed no posts, an empty channel feed, or a cookie-consent page instead of a channel) |
 | 7 | network error: never reached the source at all (DNS, refused connection, timeout, or a broken proxy) |
 | 8 | that source is not installed (Reddit without the `reddit` extra). The message says how to add it. |
 
@@ -122,6 +128,83 @@ PO token, an extra check YouTube asks for before it serves the captions (exit co
 If you hit that, run rawfetch from a home connection or route it through a residential
 proxy: a proxy whose traffic leaves through a home internet connection, so the site sees
 a home address instead of a datacenter (see [Proxies](#proxies)).
+
+### A channel's latest videos
+
+```
+$ rawfetch https://www.youtube.com/@SomeChannel --limit 2
+Some Channel: latest long-form videos (Shorts excluded)
+
+1. How we built the thing
+   2026-12-09
+   https://www.youtube.com/watch?v=aaaaaaaaaa1
+
+2. A long interview
+   2026-12-02
+   https://www.youtube.com/watch?v=aaaaaaaaaa2
+
+Fetch any of them: rawfetch <url> [<url> ...]
+```
+
+Works with `@handle`, `/channel/UC…`, `/c/…` and `/user/…` links. `--limit` sets how
+many, 1 to 15 (default 10). Then pass the links you picked: rawfetch takes links, not
+list numbers, because a number could point at a different video if the channel uploads
+something in between.
+
+- **Shorts are left out, and so are stream replays.** YouTube keeps those in separate
+  lists (replays checked on one channel in December 2026).
+- **At most 15.** That is all the feed holds. It carries no video length either.
+- **It reads an undocumented YouTube feed** (the channel's long-form uploads playlist).
+  If YouTube changes it, rawfetch says so (exit code 5) instead of guessing.
+- A `/channel/UC…` link skips one page visit. Use it if YouTube shows a cookie-consent
+  page instead of the channel (exit code 6).
+
+## Several links at once
+
+```bash
+rawfetch <url1> <url2> <url3>
+```
+
+Fetched in order. Between links rawfetch waits a random 30 to 110 seconds and says so on
+stderr: `--pause 30-110` is the default, `--pause 15` waits a fixed 15, `--pause 0` not at
+all. A random wait looks less like a script than a fixed beat; how much that matters to
+YouTube nobody outside YouTube knows, so the real protection is still low volume.
+
+If a link gets blocked (exit code 4), the run stops and names every link it did not
+fetch: each further request from the same address would only deepen the block. Other
+failures are reported and the run goes on; the exit code is the first failure's. Plain
+output starts each item with a `===== <title> =====` line; `--json` prints one object per
+line. All links are checked before anything is fetched, and a channel link must be on its
+own.
+
+## Save as notes
+
+```bash
+rawfetch <url> <url> --save ~/Documents/MyVault/Inbox
+```
+
+Each item becomes a Markdown file named `<date>-<title>.md`, and its path is printed
+instead of the text:
+
+```
+---
+title: "How we built the thing"
+source: https://www.youtube.com/watch?v=aaaaaaaaaa1
+author: "Some Channel"
+type: youtube-transcript
+fetched: 2026-12-09
+---
+
+# How we built the thing
+
+<the captions, verbatim>
+```
+
+Works for every source (`type` is `youtube-transcript`, `reddit` or `article`; `author`
+is filled for YouTube only). Obsidian shows the frontmatter as note properties. The folder
+must already exist, and an existing file is never overwritten: the second save fails with
+exit code 2 and the first file stays as it was. A channel list itself is not saved; save
+the videos you pick from it.
 
 ## Reddit
 
