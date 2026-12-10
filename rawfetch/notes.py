@@ -1,0 +1,76 @@
+"""Save a fetched item as a Markdown note: YAML frontmatter, then the verbatim text.
+
+WHY: people who keep notes (an Obsidian vault, a folder of Markdown) want the capture to
+land as a file, not in a terminal. The note carries where the text came from and when,
+so it still makes sense after the browser tab is gone.
+
+Never overwrites: a second save of the same item is refused and the first file stays as
+it was. The folder must already exist, so a typo in the path cannot create a stray folder.
+"""
+import datetime
+import json
+import os
+
+from rawfetch.errors import RawfetchError, EXIT_USAGE
+
+TYPES = {"youtube": "youtube-transcript", "reddit": "reddit", "website": "article"}
+SLUG_MAX = 60
+
+
+def save(folder, source_type, url, result, today=None):
+    """Write one note into folder; return its path. RawfetchError (exit 2) on refusal."""
+    check_folder(folder)
+    today = today or datetime.date.today().isoformat()
+    fallback = url.rstrip("/").rsplit("/", 1)[-1].split("v=")[-1] or "untitled"
+    path = os.path.join(folder, filename(result.get("title"), fallback, today))
+    body = render(source_type, url, result.get("title"), result["text"], today,
+                  result.get("author"))
+    try:
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(body)
+    except FileExistsError:
+        raise RawfetchError("file exists, not overwritten: {}".format(path), EXIT_USAGE)
+    return path
+
+
+def check_folder(folder):
+    if not os.path.isdir(folder):
+        raise RawfetchError(
+            "--save folder does not exist: {} (create it first)".format(folder), EXIT_USAGE)
+
+
+def filename(title, fallback, today):
+    """"{today}-{slug}.md"; slug from the title, else from fallback (e.g. the video id)."""
+    slug = _slug(title or "") or _slug(fallback) or "untitled"
+    return "{}-{}.md".format(today, slug)
+
+
+def render(source_type, url, title, text, today, author=None):
+    lines = ["---"]
+    if title:
+        lines.append("title: " + _yaml_str(title))
+    lines.append("source: " + url)
+    if author:
+        lines.append("author: " + _yaml_str(author))
+    lines += ["type: " + TYPES.get(source_type, source_type), "fetched: " + today, "---", ""]
+    if title:
+        lines += ["# " + title, ""]
+    return "\n".join(lines + [text]) + "\n"
+
+
+def _slug(text):
+    out, dash = [], False
+    for ch in text.lower():
+        if ch.isalnum():
+            out.append(ch)
+            dash = False
+        elif not dash:
+            out.append("-")
+            dash = True
+    return "".join(out).strip("-")[:SLUG_MAX].strip("-")
+
+
+def _yaml_str(value):
+    # A JSON string is a valid YAML double-quoted scalar: quotes, colons and
+    # backslashes are escaped, and non-ASCII stays readable.
+    return json.dumps(value, ensure_ascii=False)

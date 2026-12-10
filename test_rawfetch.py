@@ -380,3 +380,43 @@ def test_single_url_output_unchanged(monkeypatch, capsys, sleeps):
     assert cli.main([A]) == 0
     assert capsys.readouterr().out == "text a\n"
     assert sleeps == []
+
+
+# --- --save DIR (0.4.0) ----------------------------------------------------------------
+
+def test_cli_save_prints_paths_not_text(monkeypatch, tmp_path, capsys, sleeps):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, []))
+    assert cli.main([A, B, "--save", str(tmp_path), "--pause", "0"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 and all(line.startswith("saved: " + str(tmp_path)) for line in out)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        p.split("/")[-1] for p in sorted(line[len("saved: "):] for line in out)]
+    assert "text a" not in capsys.readouterr().out
+
+
+def test_cli_save_with_channel_url_exit2(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.youtube_channel, "fetch", lambda *a, **k: pytest.fail("fetched"))
+    assert cli.main([CHANNEL, "--save", str(tmp_path)]) == 2
+    assert "--save" in capsys.readouterr().err
+
+
+def test_cli_save_missing_folder_checked_before_network(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
+    assert cli.main([A, "--save", str(tmp_path / "missing")]) == 2
+    assert "does not exist" in capsys.readouterr().err
+
+
+def test_cli_save_youtube_puts_author_in_frontmatter(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli.youtube_fetch, "fetch",
+                        lambda vid, url, languages=None: {"title": "V", "text": "words"})
+    monkeypatch.setattr(cli.youtube_fetch, "author", lambda url: "Some Channel")
+    assert cli.main(["https://youtu.be/dQw4w9WgXcQ", "--save", str(tmp_path)]) == 0
+    (note,) = list(tmp_path.iterdir())
+    assert 'author: "Some Channel"' in note.read_text(encoding="utf-8")
+
+
+def test_cli_save_existing_file_is_item_failure_exit2(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({A: _ok(A)}, []))
+    assert cli.main([A, "--save", str(tmp_path)]) == 0
+    assert cli.main([A, "--save", str(tmp_path)]) == 2
+    assert "not overwritten" in capsys.readouterr().err

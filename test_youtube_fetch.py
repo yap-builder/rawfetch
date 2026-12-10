@@ -195,3 +195,16 @@ def test_title_network_error_is_none(monkeypatch):
         raise OSError("net down")
     monkeypatch.setattr(youtube_fetch.requests, "get", boom)
     assert REAL_TITLE("u") is None
+
+
+def test_author_from_oembed_and_none_on_failure(monkeypatch):
+    monkeypatch.setattr(youtube_fetch.requests, "get",
+                        lambda *a, **k: FakeResp(200, {"title": "V", "author_name": "Some Channel"}))
+    assert youtube_fetch.author("u") == "Some Channel"
+    monkeypatch.setattr(youtube_fetch.requests, "get", lambda *a, **k: FakeResp(404))
+    assert youtube_fetch.author("u") is None
+
+    def boom(*a, **k):
+        raise OSError("net down")
+    monkeypatch.setattr(youtube_fetch.requests, "get", boom)
+    assert youtube_fetch.author("u") is None

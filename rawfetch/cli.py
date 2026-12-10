@@ -11,7 +11,7 @@ import re
 import sys
 import time
 
-from rawfetch import (__version__, reddit_fetch, website_fetch, youtube_channel,
+from rawfetch import (__version__, notes, reddit_fetch, website_fetch, youtube_channel,
                       youtube_fetch)
 from rawfetch.errors import RawfetchError, EXIT_BLOCKED, EXIT_UNEXPECTED, EXIT_USAGE
 
@@ -91,6 +91,9 @@ def main(argv=None):
     parser.add_argument("--pause", metavar="SECONDS", default="30-110",
                         help="several URLs: wait between them, a range for a random "
                              "wait (default 30-110) or a fixed number")
+    parser.add_argument("--save", metavar="DIR",
+                        help="write each fetched item as a Markdown note into DIR "
+                             "(must exist; never overwrites) and print the file paths")
     parser.add_argument("--json", action="store_true", dest="as_json",
                         help="print {source_type, url, title, text} as JSON "
                              "(one object per line for several URLs)")
@@ -107,6 +110,12 @@ def main(argv=None):
             raise RawfetchError(
                 "a channel URL must be the only URL: list the channel first, then "
                 "pass the video URLs you picked", EXIT_USAGE)
+        if args.save:
+            if any(t == "youtube_channel" for _, t, _ in items):
+                raise RawfetchError(
+                    "--save does not apply to a channel list; save the videos you pick "
+                    "from it", EXIT_USAGE)
+            notes.check_folder(args.save)
     except RawfetchError as e:
         print("rawfetch: {}".format(e), file=sys.stderr)
         return e.exit_code
@@ -133,13 +142,13 @@ def _run_single(item, args, limit):
     url, source_type, ref = item
     try:
         result = _fetch_one(url, source_type, ref, args, limit)
+        _emit(source_type, url, result, args, header=False)
     except RawfetchError as e:
         print("rawfetch: {}".format(e), file=sys.stderr)
         return e.exit_code
     except Exception as e:  # honest catch-all: report, never fabricate
         print("rawfetch: unexpected error: {!r}".format(e), file=sys.stderr)
         return EXIT_UNEXPECTED
-    _emit(source_type, url, result, args.as_json, header=False)
     return 0
 
 
@@ -159,6 +168,7 @@ def _run_batch(items, args, limit, pause):
             time.sleep(wait)
         try:
             result = _fetch_one(url, source_type, ref, args, limit)
+            _emit(source_type, url, result, args, header=True)
         except RawfetchError as e:
             print("rawfetch: {}: {}".format(url, e), file=sys.stderr)
             if e.exit_code == EXIT_BLOCKED:
@@ -172,12 +182,15 @@ def _run_batch(items, args, limit, pause):
             print("rawfetch: {}: unexpected error: {!r}".format(url, e), file=sys.stderr)
             first_failure = first_failure or EXIT_UNEXPECTED
             continue
-        _emit(source_type, url, result, args.as_json, header=True)
     return first_failure
 
 
-def _emit(source_type, url, result, as_json, header):
-    if as_json:
+def _emit(source_type, url, result, args, header):
+    if args.save:
+        if source_type == "youtube":
+            result = dict(result, author=youtube_fetch.author(url))
+        print("saved: " + notes.save(args.save, source_type, url, result))
+    elif args.as_json:
         print(json.dumps({"source_type": source_type, "url": url,
                           "title": result["title"], "text": result["text"]},
                          ensure_ascii=False))
