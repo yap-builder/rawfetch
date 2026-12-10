@@ -266,3 +266,117 @@ def test_main_limit_on_video_url_is_ignored(monkeypatch, capsys):
                         lambda vid, url, languages=None: {"title": "T", "text": "txt"})
     assert cli.main(["https://youtu.be/dQw4w9WgXcQ", "--limit", "3"]) == 0
     assert capsys.readouterr().out == "txt\n"
+
+
+# --- several URLs per call (0.4.0) -----------------------------------------------------
+
+A, B, C = ("https://example.com/a", "https://example.com/b", "https://example.com/c")
+
+
+def _site(results, calls):
+    """website_fetch.fetch stand-in: results maps url -> dict or RawfetchError."""
+    def fetch(url):
+        calls.append(url)
+        r = results[url]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return fetch
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli.time, "sleep", seen.append)
+    return seen
+
+
+def _ok(url):
+    return {"title": "T " + url[-1], "text": "text " + url[-1]}
+
+
+def test_batch_default_pause_is_random_30_110(monkeypatch, capsys, sleeps):
+    drawn, args = iter([31.5, 99.0]), []
+
+    def uniform(lo, hi):
+        args.append((lo, hi))
+        return next(drawn)
+    monkeypatch.setattr(cli.random, "uniform", uniform)
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B, C)}, calls))
+    assert cli.main([A, B, C]) == 0
+    assert calls == [A, B, C]
+    assert args == [(30.0, 110.0), (30.0, 110.0)]
+    assert sleeps == [31.5, 99.0]
+    assert "waiting 32 s before the next link" in capsys.readouterr().err
+
+
+def test_batch_fixed_pause(monkeypatch, sleeps):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B, C)}, []))
+    assert cli.main([A, B, C, "--pause", "2"]) == 0
+    assert sleeps == [2.0, 2.0]
+
+
+def test_batch_custom_range(monkeypatch, sleeps):
+    args = []
+    monkeypatch.setattr(cli.random, "uniform", lambda lo, hi: args.append((lo, hi)) or lo)
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, []))
+    assert cli.main([A, B, "--pause", "5-9"]) == 0
+    assert args == [(5.0, 9.0)]
+
+
+@pytest.mark.parametrize("bad", ["-1", "9-5", "a-b", "5-", ""])
+def test_bad_pause_exit2(bad, monkeypatch, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch",
+                        lambda url: pytest.fail("network before validation"))
+    assert cli.main([A, B, "--pause", bad]) == 2
+    assert "--pause" in capsys.readouterr().err
+
+
+def test_batch_stops_on_block_and_lists_rest(monkeypatch, capsys, sleeps):
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site(
+        {A: _ok(A), B: RawfetchError("blocked: rate-limited", 4), C: _ok(C)}, calls))
+    assert cli.main([A, B, C, "--pause", "0"]) == 4
+    assert calls == [A, B]
+    err = capsys.readouterr().err
+    assert "blocked: rate-limited" in err
+    assert "not fetched (stopped after a block): " + C in err
+
+
+def test_batch_continues_after_other_failure(monkeypatch, capsys, sleeps):
+    calls = []
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site(
+        {A: RawfetchError("no captions: none", 3), B: _ok(B)}, calls))
+    assert cli.main([A, B, "--pause", "0"]) == 3
+    assert calls == [A, B]
+    out = capsys.readouterr().out
+    assert out == "===== T b =====\n{}\n\ntext b\n".format(B)
+
+
+def test_batch_json_lines(monkeypatch, capsys, sleeps):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({u: _ok(u) for u in (A, B)}, []))
+    assert cli.main([A, B, "--json", "--pause", "0"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [json.loads(x) for x in lines] == [
+        {"source_type": "website", "url": A, "title": "T a", "text": "text a"},
+        {"source_type": "website", "url": B, "title": "T b", "text": "text b"}]
+
+
+def test_batch_channel_mixed_with_other_urls_exit2(monkeypatch, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
+    monkeypatch.setattr(cli.youtube_channel, "fetch", lambda *a, **k: pytest.fail("fetched"))
+    assert cli.main([CHANNEL, A]) == 2
+    assert "channel" in capsys.readouterr().err
+
+
+def test_batch_bad_url_rejected_before_any_fetch(monkeypatch, capsys):
+    monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
+    assert cli.main([A, "not a url"]) == 2
+
+
+def test_single_url_output_unchanged(monkeypatch, capsys, sleeps):
+    monkeypatch.setattr(cli.website_fetch, "fetch", _site({A: _ok(A)}, []))
+    assert cli.main([A]) == 0
+    assert capsys.readouterr().out == "text a\n"
+    assert sleeps == []
