@@ -6,12 +6,14 @@ tell at a glance which source a URL will hit. No network happens in this module.
 """
 import argparse
 import json
+import random
 import re
 import sys
+import time
 
 from rawfetch import (__version__, reddit_fetch, website_fetch, youtube_channel,
                       youtube_fetch)
-from rawfetch.errors import RawfetchError, EXIT_UNEXPECTED, EXIT_USAGE
+from rawfetch.errors import RawfetchError, EXIT_BLOCKED, EXIT_UNEXPECTED, EXIT_USAGE
 
 
 def route(url):
@@ -78,43 +80,124 @@ def main(argv=None):
         description="Print verbatim text from a URL: YouTube captions, a Reddit post "
                     "with its top comments (or a list of posts), or the article text "
                     "of a plain web page. No LLM, no summaries.")
-    parser.add_argument("url")
+    parser.add_argument("url", nargs="+",
+                        help="one URL, or several to fetch one after another "
+                             "(a channel URL must be on its own)")
     parser.add_argument("--lang", metavar="ru,en",
                         help="caption language priority for YouTube (ordered)")
     parser.add_argument("--limit", metavar="N", default="10",
                         help="channel URLs: how many of the latest long-form videos to "
                              "list, 1..15 (default 10)")
+    parser.add_argument("--pause", metavar="SECONDS", default="30-110",
+                        help="several URLs: wait between them, a range for a random "
+                             "wait (default 30-110) or a fixed number")
     parser.add_argument("--json", action="store_true", dest="as_json",
-                        help="print {source_type, url, title, text} as JSON")
+                        help="print {source_type, url, title, text} as JSON "
+                             "(one object per line for several URLs)")
     parser.add_argument("--version", action="version",
                         version="rawfetch {}".format(__version__))
     args = parser.parse_args(argv)
     try:
         limit = _parse_limit(args.limit)
-        source_type, video_id = route(args.url)
-        if source_type == "youtube_channel":
-            result = youtube_channel.fetch(video_id, limit=limit)
-        elif source_type == "youtube":
-            languages = ([s.strip() for s in args.lang.split(",") if s.strip()]
-                         if args.lang else None)
-            result = youtube_fetch.fetch(video_id, args.url, languages=languages)
-        elif source_type == "reddit":
-            result = reddit_fetch.fetch(args.url)
-        else:
-            result = website_fetch.fetch(args.url)
+        pause = _parse_pause(args.pause)
+        # Route everything before any network: a typo in the third URL should not
+        # surface only after the first two were fetched and paused over.
+        items = [(url,) + route(url) for url in args.url]
+        if len(items) > 1 and any(t == "youtube_channel" for _, t, _ in items):
+            raise RawfetchError(
+                "a channel URL must be the only URL: list the channel first, then "
+                "pass the video URLs you picked", EXIT_USAGE)
+    except RawfetchError as e:
+        print("rawfetch: {}".format(e), file=sys.stderr)
+        return e.exit_code
+    if len(items) == 1:
+        return _run_single(items[0], args, limit)
+    return _run_batch(items, args, limit, pause)
+
+
+def _fetch_one(url, source_type, ref, args, limit):
+    """One adapter call -> {"title", "text"}. Raises like the adapters do."""
+    if source_type == "youtube_channel":
+        return youtube_channel.fetch(ref, limit=limit)
+    if source_type == "youtube":
+        languages = ([s.strip() for s in args.lang.split(",") if s.strip()]
+                     if args.lang else None)
+        return youtube_fetch.fetch(ref, url, languages=languages)
+    if source_type == "reddit":
+        return reddit_fetch.fetch(url)
+    return website_fetch.fetch(url)
+
+
+def _run_single(item, args, limit):
+    """One URL: exactly the 0.3.1 contract (text or one JSON object, classed exit)."""
+    url, source_type, ref = item
+    try:
+        result = _fetch_one(url, source_type, ref, args, limit)
     except RawfetchError as e:
         print("rawfetch: {}".format(e), file=sys.stderr)
         return e.exit_code
     except Exception as e:  # honest catch-all: report, never fabricate
         print("rawfetch: unexpected error: {!r}".format(e), file=sys.stderr)
         return EXIT_UNEXPECTED
-    if args.as_json:
-        print(json.dumps({"source_type": source_type, "url": args.url,
+    _emit(source_type, url, result, args.as_json, header=False)
+    return 0
+
+
+def _run_batch(items, args, limit, pause):
+    """Several URLs, in order, with a pause between them.
+
+    A block (exit 4) stops the run: every further request from that IP would only
+    deepen it. Other failures are per-item; the exit code is the first failure's.
+    """
+    first_failure = 0
+    for i, (url, source_type, ref) in enumerate(items):
+        if i:
+            wait = random.uniform(*pause)
+            if wait > 0:
+                print("rawfetch: waiting {} s before the next link".format(int(round(wait))),
+                      file=sys.stderr)
+            time.sleep(wait)
+        try:
+            result = _fetch_one(url, source_type, ref, args, limit)
+        except RawfetchError as e:
+            print("rawfetch: {}: {}".format(url, e), file=sys.stderr)
+            if e.exit_code == EXIT_BLOCKED:
+                for rest, _, _ in items[i + 1:]:
+                    print("rawfetch: not fetched (stopped after a block): {}".format(rest),
+                          file=sys.stderr)
+                return EXIT_BLOCKED
+            first_failure = first_failure or e.exit_code
+            continue
+        except Exception as e:  # honest catch-all: report, never fabricate
+            print("rawfetch: {}: unexpected error: {!r}".format(url, e), file=sys.stderr)
+            first_failure = first_failure or EXIT_UNEXPECTED
+            continue
+        _emit(source_type, url, result, args.as_json, header=True)
+    return first_failure
+
+
+def _emit(source_type, url, result, as_json, header):
+    if as_json:
+        print(json.dumps({"source_type": source_type, "url": url,
                           "title": result["title"], "text": result["text"]},
                          ensure_ascii=False))
+    elif header:
+        print("===== {} =====\n{}\n\n{}".format(result["title"] or url, url, result["text"]))
     else:
         print(result["text"])
-    return 0
+
+
+def _parse_pause(text):
+    """--pause "30-110" -> (30.0, 110.0); "15" -> (15.0, 15.0). Exit 2 on anything else."""
+    m = re.match(r"^(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$", text.strip())
+    if m:
+        lo = float(m.group(1))
+        hi = float(m.group(2)) if m.group(2) else lo
+        if lo <= hi:
+            return lo, hi
+    raise RawfetchError(
+        "--pause takes seconds, a number like 15 or a range like 30-110 (low first), "
+        "got {!r}".format(text), EXIT_USAGE)
 
 
 def _parse_limit(text):
