@@ -458,7 +458,7 @@ def test_batch_flushes_each_item_before_the_pause(monkeypatch):
 def test_cli_save_empty_string_exit2(monkeypatch, capsys):
     monkeypatch.setattr(cli.website_fetch, "fetch", lambda url: pytest.fail("fetched"))
     assert cli.main([A, "--save", ""]) == 2
-    assert "does not exist" in capsys.readouterr().err
+    assert "needs a folder" in capsys.readouterr().err
 
 
 def test_options_between_urls_work(monkeypatch, capsys, sleeps):
@@ -518,3 +518,16 @@ def test_cli_save_already_saved_link_is_not_fetched_again(monkeypatch, tmp_path,
     assert cli.main([A, "--save", str(tmp_path)]) == 2
     assert calls == [A]
     assert "already saved" in capsys.readouterr().err
+
+
+def test_batch_skips_same_video_in_another_url_form(monkeypatch, capsys, sleeps):
+    calls = []
+
+    def fetch(vid, url, languages=None, want_author=False):
+        calls.append(vid)
+        return {"title": "V", "text": "words"}
+    monkeypatch.setattr(cli.youtube_fetch, "fetch", fetch)
+    assert cli.main(["https://youtu.be/dQw4w9WgXcQ",
+                     "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30", "--pause", "0"]) == 0
+    assert calls == ["dQw4w9WgXcQ"]
+    assert "duplicate" in capsys.readouterr().err

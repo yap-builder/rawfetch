@@ -83,6 +83,8 @@ def _source_of(path):
 
 
 def check_folder(folder):
+    if not folder:
+        raise RawfetchError("--save needs a folder (got an empty name)", EXIT_USAGE)
     if not os.path.isdir(folder):
         raise RawfetchError(
             "--save folder does not exist: {} (create it first)".format(folder), EXIT_USAGE)

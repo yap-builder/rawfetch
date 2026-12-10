@@ -11,6 +11,7 @@ out: this is an eyeball check, not a load test; repeated requests get an IP bloc
 Uses sys.executable, not a hardcoded interpreter path: the dependencies live in whatever
 environment you installed into, which is usually a venv and almost never /usr/bin/python3.
 """
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ YT = sys.argv[1] if len(sys.argv) > 1 else "https://www.youtube.com/watch?v=jNQX
 ART = sys.argv[2] if len(sys.argv) > 2 else "https://peps.python.org/pep-0020/"
 PY = sys.executable
 GONE = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+SAVE_DIR = tempfile.mkdtemp(prefix="rawfetch-check-")  # removed at the end
 
 CASES = [
     [PY, "-m", "rawfetch", YT],
@@ -26,7 +28,7 @@ CASES = [
     [PY, "-m", "rawfetch", ART],
     [PY, "-m", "rawfetch", GONE],  # expect nonzero
     [PY, "-m", "rawfetch", "https://www.youtube.com/@jawed", "--limit", "1"],
-    [PY, "-m", "rawfetch", YT, "--save", tempfile.mkdtemp(prefix="rawfetch-check-")],
+    [PY, "-m", "rawfetch", YT, "--save", SAVE_DIR],
 ]
 
 try:
@@ -46,3 +48,5 @@ for cmd in CASES:
     print("stdout[:400]:", p.stdout[:400])
     if p.stderr.strip():
         print("stderr:", p.stderr.strip()[:300])
+
+shutil.rmtree(SAVE_DIR, ignore_errors=True)

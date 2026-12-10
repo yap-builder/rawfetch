@@ -3,7 +3,8 @@
 
 WHY: someone who has not opened a channel for weeks wants "the last 10 full videos" and
 then the captions of the ones they pick. Shorts are clips cut from those same videos and
-would bury the list (on one channel 13 of the last 15 uploads were Shorts).
+would bury the list (on one channel, checked 2026-12-09, 13 of the last 15 uploads were
+Shorts).
 
 HOW: every channel has an uploads playlist whose id is the channel id with "UC" replaced.
 The "UULF" variant holds long-form uploads only, and YouTube serves it as a public Atom

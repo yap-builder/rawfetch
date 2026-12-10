@@ -139,3 +139,10 @@ def test_find_saved_by_source_any_name(tmp_path):
                       {"title": "Old title", "text": "x"}, "2026-12-01")
     assert notes.find_saved(str(tmp_path), "https://example.com/a") == path
     assert notes.find_saved(str(tmp_path), "https://example.com/b") is None
+
+
+def test_check_folder_empty_name_says_folder_needed():
+    with pytest.raises(RawfetchError) as e:
+        notes.check_folder("")
+    assert e.value.exit_code == 2
+    assert "needs a folder" in str(e.value)
