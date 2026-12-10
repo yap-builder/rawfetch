@@ -173,8 +173,8 @@ YouTube nobody outside YouTube knows, so the real protection is still low volume
 
 If a link gets blocked (exit code 4), the run stops and names every link it did not
 fetch: each further request from the same address would only deepen the block. Ctrl-C
-does the same (exit code 130). A link given twice (for YouTube, the same video under any link) is fetched once. Other
-failures are reported and the run goes on; the exit code is the first failure's. Plain
+does the same (exit code 130). A link given twice (for YouTube, the same video under any
+link) is fetched once. Other failures are reported and the run goes on; the exit code is the first failure's. Plain
 output starts each item with a `===== <title> =====` line; `--json` prints one object per
 line, each item written out as soon as it is fetched. All links are checked before
 anything is fetched, and a channel link must be on its own.
