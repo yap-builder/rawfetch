@@ -17,7 +17,8 @@ from rawfetch.errors import RawfetchError, EXIT_BLOCKED, EXIT_UNEXPECTED, EXIT_U
 
 
 def route(url):
-    """Classify url -> ("youtube", video_id), ("reddit", None) or ("website", None).
+    """Classify url -> ("youtube", video_id), ("youtube_channel", ref), ("reddit", None)
+    or ("website", None). ref is ("id", "UC…") or ("page", url), see _channel_ref.
 
     RawfetchError on junk. Lookalike hosts (notreddit.com, myyoutube.com) are websites.
     """
@@ -42,6 +43,10 @@ def route(url):
         ref = _channel_ref(url)
         if ref:
             return "youtube_channel", ref
+        if re.match(r"^https?://[^/]+/channel/", url, re.IGNORECASE):
+            raise RawfetchError(
+                "youtube channel URL, but no valid channel id in it (UC followed by "
+                "22 characters)", EXIT_USAGE)
         raise RawfetchError(
             "youtube URL, but no 11-char video id found in it", EXIT_USAGE)
     return "website", None
@@ -99,13 +104,20 @@ def main(argv=None):
                              "(one object per line for several URLs)")
     parser.add_argument("--version", action="version",
                         version="rawfetch {}".format(__version__))
-    args = parser.parse_args(argv)
+    # Intermixed: options may sit between URLs (`rawfetch A --json B`), as people and
+    # agents tend to write them.
+    args = parser.parse_intermixed_args(argv)
     try:
         limit = _parse_limit(args.limit)
         pause = _parse_pause(args.pause)
         # Route everything before any network: a typo in the third URL should not
         # surface only after the first two were fetched and paused over.
-        items = [(url,) + route(url) for url in args.url]
+        items = []
+        for url in args.url:
+            if any(url == seen for seen, _, _ in items):
+                print("rawfetch: skipping duplicate link: {}".format(url), file=sys.stderr)
+                continue
+            items.append((url,) + route(url))
         if len(items) > 1 and any(t == "youtube_channel" for _, t, _ in items):
             raise RawfetchError(
                 "a channel URL must be the only URL: list the channel first, then "
@@ -126,11 +138,15 @@ def main(argv=None):
 
 def _fetch_one(url, source_type, ref, args, limit):
     """One adapter call -> {"title", "text"}. Raises like the adapters do."""
+    if args.save is not None:  # a link already saved costs no request
+        notes.refuse_if_saved(args.save, url)
     if source_type == "youtube_channel":
         return youtube_channel.fetch(ref, limit=limit)
     if source_type == "youtube":
         languages = ([s.strip() for s in args.lang.split(",") if s.strip()]
                      if args.lang else None)
+        if args.save is not None:  # one oEmbed request gives title and channel name
+            return youtube_fetch.fetch(ref, url, languages=languages, want_author=True)
         return youtube_fetch.fetch(ref, url, languages=languages)
     if source_type == "reddit":
         return reddit_fetch.fetch(url)
@@ -142,13 +158,18 @@ def _run_single(item, args, limit):
     url, source_type, ref = item
     try:
         result = _fetch_one(url, source_type, ref, args, limit)
-        _emit(source_type, url, result, args, header=False)
+        if args.save is not None:
+            _emit(source_type, url, ref, result, args, header=False)
+            return 0
     except RawfetchError as e:
         print("rawfetch: {}".format(e), file=sys.stderr)
         return e.exit_code
     except Exception as e:  # honest catch-all: report, never fabricate
         print("rawfetch: unexpected error: {!r}".format(e), file=sys.stderr)
         return EXIT_UNEXPECTED
+    # Printing stays outside the try, as in 0.3.1: a closed pipe (`| head`) is not a
+    # fetch error and is not reported as one.
+    _emit(source_type, url, ref, result, args, header=False)
     return 0
 
 
@@ -156,43 +177,60 @@ def _run_batch(items, args, limit, pause):
     """Several URLs, in order, with a pause between them.
 
     A block (exit 4) stops the run: every further request from that IP would only
-    deepen it. Other failures are per-item; the exit code is the first failure's.
+    deepen it. Ctrl-C stops it too (exit 130). Either way the links not fetched are
+    named. Other failures are per-item; the exit code is the first failure's.
     """
     first_failure = 0
-    for i, (url, source_type, ref) in enumerate(items):
-        if i:
-            wait = random.uniform(*pause)
-            if wait > 0:
-                print("rawfetch: waiting {} s before the next link".format(int(round(wait))),
-                      file=sys.stderr)
-            time.sleep(wait)
-        try:
-            result = _fetch_one(url, source_type, ref, args, limit)
-            _emit(source_type, url, result, args, header=True)
-            # Piped stdout is block-buffered: without this, an agent that kills a long
-            # run during a pause gets nothing of what was already fetched.
-            sys.stdout.flush()
-        except RawfetchError as e:
-            print("rawfetch: {}: {}".format(url, e), file=sys.stderr)
-            if e.exit_code == EXIT_BLOCKED:
-                for rest, _, _ in items[i + 1:]:
-                    print("rawfetch: not fetched (stopped after a block): {}".format(rest),
-                          file=sys.stderr)
+    i = 0
+    try:
+        for i, (url, source_type, ref) in enumerate(items):
+            if i:
+                _pause(pause)
+            code = _batch_item(url, source_type, ref, args, limit)
+            if code == EXIT_BLOCKED:
+                _not_fetched(items[i + 1:], "stopped after a block")
                 return EXIT_BLOCKED
-            first_failure = first_failure or e.exit_code
-            continue
-        except Exception as e:  # honest catch-all: report, never fabricate
-            print("rawfetch: {}: unexpected error: {!r}".format(url, e), file=sys.stderr)
-            first_failure = first_failure or EXIT_UNEXPECTED
-            continue
+            first_failure = first_failure or code
+    except KeyboardInterrupt:
+        _not_fetched(items[i:], "interrupted")
+        return 130
     return first_failure
 
 
-def _emit(source_type, url, result, args, header):
+def _pause(pause):
+    wait = random.uniform(*pause)
+    if wait > 0:
+        print("rawfetch: waiting {} s before the next link".format(int(round(wait))),
+              file=sys.stderr)
+    time.sleep(wait)
+
+
+def _batch_item(url, source_type, ref, args, limit):
+    """Fetch and emit one batch item; 0 on success, else the failure's exit code."""
+    try:
+        result = _fetch_one(url, source_type, ref, args, limit)
+        _emit(source_type, url, ref, result, args, header=True)
+        # Piped stdout is block-buffered: without this, an agent that kills a long
+        # run during a pause gets nothing of what was already fetched.
+        sys.stdout.flush()
+    except RawfetchError as e:
+        print("rawfetch: {}: {}".format(url, e), file=sys.stderr)
+        return e.exit_code
+    except Exception as e:  # honest catch-all: report, never fabricate
+        print("rawfetch: {}: unexpected error: {!r}".format(url, e), file=sys.stderr)
+        return EXIT_UNEXPECTED
+    return 0
+
+
+def _not_fetched(rest, why):
+    for url, _, _ in rest:
+        print("rawfetch: not fetched ({}): {}".format(why, url), file=sys.stderr)
+
+
+def _emit(source_type, url, ref, result, args, header):
     if args.save is not None:
-        if source_type == "youtube":
-            result = dict(result, author=youtube_fetch.author(url))
-        print("saved: " + notes.save(args.save, source_type, url, result))
+        fallback = ref if source_type == "youtube" else None  # the video id
+        print("saved: " + notes.save(args.save, source_type, url, result, fallback=fallback))
     elif args.as_json:
         print(json.dumps({"source_type": source_type, "url": url,
                           "title": result["title"], "text": result["text"]},

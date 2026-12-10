@@ -155,7 +155,8 @@ something in between.
   lists (replays checked on one channel in December 2026).
 - **At most 15.** That is all the feed holds. It carries no video length either.
 - **It reads an undocumented YouTube feed** (the channel's long-form uploads playlist).
-  If YouTube changes it, rawfetch says so (exit code 5) instead of guessing.
+  If YouTube changes it, rawfetch says so (exit code 5 when the feed is gone, 6 when it
+  answers with nothing usable) instead of guessing.
 - A `/channel/UC…` link skips one page visit. Use it if YouTube shows a cookie-consent
   page instead of the channel (exit code 6).
 
@@ -171,7 +172,8 @@ all. A random wait looks less like a script than a fixed beat; how much that mat
 YouTube nobody outside YouTube knows, so the real protection is still low volume.
 
 If a link gets blocked (exit code 4), the run stops and names every link it did not
-fetch: each further request from the same address would only deepen the block. Other
+fetch: each further request from the same address would only deepen the block. Ctrl-C
+does the same (exit code 130). A link given twice is fetched once. Other
 failures are reported and the run goes on; the exit code is the first failure's. Plain
 output starts each item with a `===== <title> =====` line; `--json` prints one object per
 line, each item written out as soon as it is fetched. All links are checked before
@@ -206,8 +208,10 @@ fetched: 2026-12-09
 
 Works for every source (`type` is `youtube-transcript`, `reddit` or `article`; `author`
 is filled for YouTube only). Obsidian shows the frontmatter as note properties. The folder
-must already exist, and an existing file is never overwritten: the second save fails with
-exit code 2 and the first file stays as it was. A channel list itself is not saved; save
+must already exist, and nothing is ever overwritten: saving the same link again, on any
+day, fails with exit code 2 and names the note it already has. Two different items that
+end up with the same name (same title, or long titles that start alike) are both kept,
+the second as `<name>-2.md`. A channel list itself is not saved; save
 the videos you pick from it.
 
 ## Reddit
