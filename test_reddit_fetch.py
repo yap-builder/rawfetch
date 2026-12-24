@@ -165,7 +165,10 @@ def test_missing_playwright_is_exit8_with_install_hint(monkeypatch):
     with pytest.raises(RawfetchError) as ei:
         reddit_fetch.fetch("https://www.reddit.com/r/example/")
     assert ei.value.exit_code == 8
-    assert "rawfetch[reddit]" in str(ei.value)
+    # rawfetch is not on PyPI: "pip install rawfetch[...]" would fail, or fetch a stranger's
+    # package if someone took the name.
+    assert "./install.sh --reddit" in str(ei.value)
+    assert "rawfetch[" not in str(ei.value)
     assert "playwright install webkit" in str(ei.value)
 
 

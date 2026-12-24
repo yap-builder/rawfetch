@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Reddit needs a real browser engine: `pip install 'rawfetch[reddit]'`, then
+# Reddit needs a real browser engine: `pip install '.[reddit]'` in the repo folder, then
 # `playwright install webkit` (~300 MB download). Kept optional so YouTube/web stay light.
 reddit = ["playwright>=1.40,<2"]
 

@@ -14,8 +14,9 @@ redirect, so the final URL is the truth, not the input):
   - anything else (subreddit, /top, /search) -> numbered list of posts with links,
     so the next call can fetch the one you want.
 
-Playwright is an optional extra (`pip install 'rawfetch[reddit]'` plus a ~300 MB browser
-download), imported lazily so the YouTube and website paths never need it.
+Playwright is an optional extra (`./install.sh --reddit`, or `pip install '.[reddit]'` in
+the repo folder, plus a ~300 MB browser download), imported lazily so the YouTube and
+website paths never need it.
 """
 import os
 import re
@@ -29,9 +30,11 @@ from rawfetch.errors import (RawfetchError, network_error, EXIT_BLOCKED, EXIT_NO
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
       "(KHTML, like Gecko) Version/17.0 Safari/605.1.15")
 
-INSTALL_HINT = ("Reddit support is not installed. Install it with:\n"
-                "  pip install 'rawfetch[reddit]' && playwright install webkit\n"
-                "(or re-run ./install.sh and choose Reddit)")
+# No `pip install rawfetch[...]` here: rawfetch is not on PyPI, only in its repo folder.
+INSTALL_HINT = ("Reddit support is not installed. In the rawfetch folder run:\n"
+                "  ./install.sh --reddit\n"
+                "(or, if you installed with pip: pip install '.[reddit]' && "
+                "playwright install webkit)")
 
 POST_PATH = re.compile(r"^/(?:(?:r|user|u)/[^/]+/)?comments/[a-z0-9]+", re.IGNORECASE)
 
