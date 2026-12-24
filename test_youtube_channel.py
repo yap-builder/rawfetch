@@ -162,7 +162,7 @@ def test_format_listing_shape():
     assert text.splitlines() == [
         "Some Channel: latest long-form videos (Shorts excluded)", "",
         "1. First", "   2026-12-09", "   https://www.youtube.com/watch?v=aaaaaaaaaa1", "",
-        "Fetch any of them: rawfetch <url> [<url> ...]"]
+        'Fetch any of them: rawfetch "<url>" ["<url>" ...]']
 
 
 def test_fetch_page_ref_end_to_end(monkeypatch):

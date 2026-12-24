@@ -97,7 +97,7 @@ def format_listing(data):
     out = ["{}: latest long-form videos (Shorts excluded)".format(data.get("channel") or "channel")]
     for i, e in enumerate(data["entries"], 1):
         out += ["", "{}. {}".format(i, e["title"]), "   " + e["published"], "   " + e["url"]]
-    out += ["", "Fetch any of them: rawfetch <url> [<url> ...]"]
+    out += ["", 'Fetch any of them: rawfetch "<url>" ["<url>" ...]']
     return "\n".join(out)
 
 

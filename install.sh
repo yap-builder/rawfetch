@@ -108,6 +108,6 @@ fi
 
 say ""
 say "Done. Run it as:"
-say "  \"$VENV/bin/rawfetch\" <url>"
+say "  \"$VENV/bin/rawfetch\" \"<url>\"    (keep the quotes around the link)"
 say "To type just 'rawfetch', add this line to your shell profile:"
 say "  export PATH=\"$VENV/bin:\$PATH\""

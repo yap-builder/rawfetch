@@ -38,7 +38,7 @@ requests get the person blocked, and search pages are blocked first.
 
 ## 4. Tell the person how to run it
 
-Either the full path, `/path/to/rawfetch/.venv/bin/rawfetch <url>`, or add this line to
+Either the full path, `/path/to/rawfetch/.venv/bin/rawfetch "<url>"` (keep the quotes: zsh stops at a `?` in an unquoted link), or add this line to
 their shell profile (`~/.zshrc` on macOS, `~/.bashrc` on most Linux):
 
 ```bash

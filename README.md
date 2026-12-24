@@ -3,7 +3,7 @@
 **Paste a link, get the verbatim text for you or your AI agent: YouTube captions (or a channel's latest videos), Reddit threads with comments, articles.**
 
 ```
-$ rawfetch https://www.youtube.com/watch?v=jNQXAC9IVRw
+$ rawfetch "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 All right, so here we are, in front of the
 elephants the cool thing about these guys is that they
 have really... really really long trunks and that's cool
@@ -79,25 +79,37 @@ upgrades what is already there.
 ## Usage
 
 ```bash
-rawfetch <url>                # verbatim text to stdout
-rawfetch <url> --lang ru,en   # YouTube caption language priority (ordered; ignored for other links)
-rawfetch <reddit-post-url>    # post + its top comments
+# verbatim text to stdout
+rawfetch "<url>"
+# YouTube caption language priority (ordered; ignored for other links)
+rawfetch "<url>" --lang ru,en
+# a Reddit post + its top comments
+rawfetch "<reddit-post-url>"
+# numbered list of posts with links
 rawfetch "https://www.reddit.com/r/ClaudeAI/top/?t=week"
-                              # numbered list of posts with links
-rawfetch <url> --json         # {"source_type", "url", "title", "text"}
-rawfetch https://www.youtube.com/@SomeChannel
-                              # a channel's latest long-form videos, numbered, with links
-rawfetch <url> <url> <url>    # several links, one after another, with a pause between
-rawfetch <url> --save <dir>   # write a Markdown note into <dir> instead of printing
+# {"source_type", "url", "title", "text"}
+rawfetch "<url>" --json
+# a channel's latest long-form videos, numbered, with links
+rawfetch "https://www.youtube.com/@SomeChannel"
+# several links, one after another, with a pause between
+rawfetch "<url>" "<url>" "<url>"
+# write a Markdown note into <dir> instead of printing
+rawfetch "<url>" --save <dir>
 rawfetch --version
 ```
 
-Also runs as `python -m rawfetch <url>`.
+**Keep the quotes around links.** Most YouTube links contain `?`, and zsh, the default shell
+on macOS, stops at an unquoted one with `no matches found`.
+
+After `./install.sh`, plain `rawfetch` works once you add the PATH line the installer prints.
+Without it, run `.venv/bin/rawfetch` from the folder.
+
+Also runs as `python -m rawfetch "<url>"`.
 
 The same video as above, as JSON (truncated):
 
 ```
-$ rawfetch https://www.youtube.com/watch?v=jNQXAC9IVRw --json
+$ rawfetch "https://www.youtube.com/watch?v=jNQXAC9IVRw" --json
 {"source_type": "youtube", "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
  "title": "Me at the zoo", "text": "All right, so here we are, in front of the…"}
 ```
@@ -143,7 +155,7 @@ Some Channel: latest long-form videos (Shorts excluded)
    2026-12-02
    https://www.youtube.com/watch?v=aaaaaaaaaa2
 
-Fetch any of them: rawfetch <url> [<url> ...]
+Fetch any of them: rawfetch "<url>" ["<url>" ...]
 ```
 
 Works with `@handle`, `/channel/UC…`, `/c/…` and `/user/…` links. `--limit` sets how
@@ -163,7 +175,7 @@ something in between.
 ## Several links at once
 
 ```bash
-rawfetch <url1> <url2> <url3>
+rawfetch "<url1>" "<url2>" "<url3>"
 ```
 
 Fetched in order. Between links rawfetch waits a random 30 to 110 seconds and says so on
@@ -186,7 +198,7 @@ with a short command timeout, give it a longer timeout, use `--save`, or pass a 
 ## Save as notes
 
 ```bash
-rawfetch <url> <url> --save ~/Documents/MyVault/Inbox
+rawfetch "<url>" "<url>" --save ~/Documents/MyVault/Inbox
 ```
 
 Each item becomes a Markdown file named `<date>-<title>.md`, and its path is printed
@@ -296,7 +308,7 @@ is the practical answer to the YouTube and Reddit blocks above when you have to 
 a server:
 
 ```bash
-HTTPS_PROXY=http://user:pass@proxy.example:8080 rawfetch <youtube-url>
+HTTPS_PROXY=http://user:pass@proxy.example:8080 rawfetch "<youtube-url>"
 ```
 
 A proxy that can't be reached is exit code 7 (network error), and the error message notes
@@ -323,6 +335,7 @@ one place rawfetch alters what it received, and it is stated here rather than hi
 
 ## If something goes wrong
 
+- **`zsh: no matches found: https://...`** The link has a `?` in it: put it in quotes.
 - **`rawfetch: command not found` after a pip install.** pip may have put the script in a
   directory that is not on your PATH (common with `pip install --user`: `~/.local/bin` on
   Linux, `~/Library/Python/3.X/bin` on macOS). Add that directory to your PATH, or skip the
