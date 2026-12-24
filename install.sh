@@ -108,6 +108,7 @@ fi
 
 say ""
 say "Done. Run it as:"
-say "  \"$VENV/bin/rawfetch\" \"<url>\"    (keep the quotes around the link)"
+say "  \"$VENV/bin/rawfetch\" \"<url>\""
+say "Keep the quotes around the link: zsh stops at a ? without them."
 say "To type just 'rawfetch', add this line to your shell profile:"
 say "  export PATH=\"$VENV/bin:\$PATH\""

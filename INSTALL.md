@@ -11,9 +11,16 @@ optional. Do not guess: the download is large.
 
 ## 2. Run the installer with the matching flag
 
+If they said yes:
+
 ```bash
-./install.sh --reddit       # they said yes
-./install.sh --no-reddit    # they said no
+./install.sh --reddit
+```
+
+If they said no:
+
+```bash
+./install.sh --no-reddit
 ```
 
 The flag skips the interactive menu. It installs into `.venv` inside this folder, needs

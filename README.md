@@ -79,24 +79,20 @@ upgrades what is already there.
 ## Usage
 
 ```bash
-# verbatim text to stdout
-rawfetch "<url>"
-# YouTube caption language priority (ordered; ignored for other links)
-rawfetch "<url>" --lang ru,en
-# a Reddit post + its top comments
-rawfetch "<reddit-post-url>"
-# numbered list of posts with links
-rawfetch "https://www.reddit.com/r/ClaudeAI/top/?t=week"
-# {"source_type", "url", "title", "text"}
-rawfetch "<url>" --json
-# a channel's latest long-form videos, numbered, with links
-rawfetch "https://www.youtube.com/@SomeChannel"
-# several links, one after another, with a pause between
-rawfetch "<url>" "<url>" "<url>"
-# write a Markdown note into <dir> instead of printing
-rawfetch "<url>" --save <dir>
-rawfetch --version
+rawfetch "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 ```
+
+| Command | What you get |
+|---|---|
+| `rawfetch "<url>"` | verbatim text to stdout |
+| `rawfetch "<url>" --lang ru,en` | YouTube caption language priority (ordered; ignored for other links) |
+| `rawfetch "<reddit-post-url>"` | the post and its top comments |
+| `rawfetch "https://www.reddit.com/r/ClaudeAI/top/?t=week"` | a numbered list of posts with links |
+| `rawfetch "<url>" --json` | `{"source_type", "url", "title", "text"}` |
+| `rawfetch "https://www.youtube.com/@SomeChannel"` | a channel's latest long-form videos, numbered, with links |
+| `rawfetch "<url>" "<url>" "<url>"` | several links, one after another, with a pause between |
+| `rawfetch "<url>" --save <dir>` | a Markdown note written into `<dir>` instead of printed text |
+| `rawfetch --version` | the version |
 
 **Keep the quotes around links.** Most YouTube links contain `?`, and zsh, the default shell
 on macOS, stops at an unquoted one with `no matches found`.
